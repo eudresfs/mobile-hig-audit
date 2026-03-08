@@ -16,6 +16,19 @@
 
 **Overall status:** 🔴 Not Ready / 🟡 Conditionally Ready / 🟢 Ready for Submission
 
+### Per-Category Score (0–10, target 10/10)
+| Category | Score | Notes |
+|---|---|---|
+| Navigation & Structure | /10 | |
+| Touch Targets & Gestures | /10 | |
+| Typography | /10 | |
+| Dark Mode / Theming | /10 | |
+| Accessibility | /10 | |
+| Privacy & Permissions | /10 | |
+| Store Policies | /10 | |
+| Technical Quality | /10 | |
+| **Overall** | **/10** | |
+
 | Severity | Count |
 |---|---|
 | 🔴 Critical (blocks submission) | 0 |

@@ -427,6 +427,56 @@ def check_target_sdk_android(root: Path, platform: str) -> list[Finding]:
     return findings
 
 
+def check_deprecated_navigation_view(files: list[Path], platform: str) -> list[Finding]:
+    """Detects deprecated NavigationView (should be NavigationStack in SwiftUI)."""
+    if platform not in ("ios", "both"):
+        return []
+    findings = []
+    for path in files:
+        if path.suffix not in {".swift", ".js", ".jsx", ".ts", ".tsx"}:
+            continue
+        lines = read_file(path)
+        for lineno, line in grep(lines, r"\bNavigationView\b"):
+            findings.append(Finding(
+                severity="IMPORTANT",
+                category="Navigation — iOS",
+                title="Deprecated NavigationView",
+                guideline="Apple HIG – Navigation | SwiftUI (deprecated since iOS 16)",
+                problem=f"NavigationView is deprecated and causes layout bugs on iOS 16+: `{line.strip()}`",
+                fix="Replace with NavigationStack (single-column) or NavigationSplitView (iPad multi-column).",
+                file=str(path),
+                line=lineno,
+            ))
+    return findings
+
+
+def check_ignore_safe_area_on_content(files: list[Path], platform: str) -> list[Finding]:
+    """Detects .ignoresSafeArea() applied to non-background elements."""
+    if platform not in ("ios", "both"):
+        return []
+    findings = []
+    for path in files:
+        if path.suffix not in {".swift"}:
+            continue
+        lines = read_file(path)
+        for lineno, line in grep(lines, r"\.ignoresSafeArea\("):
+            # Flag if it's on Text, Button, VStack, List, ScrollView (not on background/ZStack)
+            if any(kw in line for kw in ["Text(", "Button(", "List(", "ScrollView(", "Form("]):
+                findings.append(Finding(
+                    severity="IMPORTANT",
+                    category="Layout — iOS",
+                    title=".ignoresSafeArea() on potentially interactive content",
+                    guideline="Apple HIG – Safe Areas (Layout Region Dimensions)",
+                    problem=f".ignoresSafeArea() on interactive content may place elements under Dynamic Island "
+                            f"or home indicator: `{line.strip()}`",
+                    fix="Use .ignoresSafeArea() only on background/decorative elements. "
+                        "Interactive content must always respect safe area insets.",
+                    file=str(path),
+                    line=lineno,
+                ))
+    return findings
+
+
 def check_iap_restore_button(files: list[Path], platform: str) -> list[Finding]:
     """Heuristically checks for missing Restore Purchases button in RN/iOS apps with IAP."""
     if platform not in ("ios", "both"):
@@ -522,7 +572,9 @@ def run_scan(root: Path, platform: str) -> list[Finding]:
         ("Hardcoded strings (Android)",   lambda: check_hardcoded_strings_android(files, platform)),
         ("Missing contentDescription",    lambda: check_missing_content_description_android(files, platform)),
         ("Target SDK (Android)",          lambda: check_target_sdk_android(root, platform)),
-        ("IAP restore button (iOS)",      lambda: check_iap_restore_button(files, platform)),
+        ("Deprecated NavigationView (iOS)",  lambda: check_deprecated_navigation_view(files, platform)),
+        ("ignoresSafeArea on content (iOS)",  lambda: check_ignore_safe_area_on_content(files, platform)),
+        ("IAP restore button (iOS)",          lambda: check_iap_restore_button(files, platform)),
         ("Privacy policy link",           lambda: check_privacy_policy_link(files)),
         ("Account deletion",              lambda: check_account_deletion(files)),
     ]

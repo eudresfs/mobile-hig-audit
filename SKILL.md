@@ -51,7 +51,29 @@ For full cross-platform audits, read all three.
 
 ## Step 3 — Run the Audit
 
-Organize findings by severity:
+### Scoring
+Rate the app **0–10** per category. Target is 10/10. Always report current score and what would be needed to reach 10.
+
+| Score | Meaning |
+|---|---|
+| 0–3 | Broken / multiple critical violations |
+| 4–6 | Functional but significant gaps |
+| 7–8 | Mostly compliant, minor issues |
+| 9–10 | Polished, store-ready |
+
+### Quick Diagnostic (answer before deep audit)
+| Question | If "No" → Action |
+|---|---|
+| Do layouts respect safe areas on all device sizes? | Audit every screen on SE and Pro Max |
+| Are all touch targets ≥ 44pt (iOS) / 48dp (Android)? | Increase tap areas with minWidth/minHeight |
+| Does the app fully work in Dark Mode? | Replace hardcoded colors with semantic tokens |
+| Does text scale with Dynamic Type / font scaling? | Use semantic text styles / sp units |
+| Can a VoiceOver/TalkBack user complete every task? | Add labels, hints, values to all interactive elements |
+| Are navigation patterns native to the platform? | Replace hamburger with Tab Bar (iOS) / Bottom Nav (Android) |
+| Does the back gesture work correctly? | iOS: swipe-from-left not blocked; Android: OnBackPressedDispatcher |
+| Is there a privacy policy link inside the app? | Add to Settings or onboarding |
+
+### Organize findings by severity:
 
 ### 🔴 CRITICAL — High rejection probability
 Direct violation of mandatory guidelines or store policies. Must fix before submission.

@@ -23,11 +23,26 @@
 
 ## 1. Navigation & Structure {#navigation}
 
+### iOS Layout Region Dimensions
+| Region | Height | Notes |
+|---|---|---|
+| Status Bar | 59pt | Always respected — never place content here |
+| Navigation Bar (standard) | 44pt | Back button + title + actions |
+| Navigation Bar (large title) | 96–102pt | Collapses to 44pt on scroll |
+| Tab Bar | 49pt | Translucent with blur |
+| Home Indicator | 34pt inset | System gesture area — no interactive content |
+| Content margin | 16–20pt | Standard horizontal padding from edges |
+| Spacing grid | 8pt base | Use multiples: 8, 16, 24, 32, 40pt |
+
 ### Required Patterns
 - **Tab Bar**: Use for 2–5 primary sections. Tabs must always be visible and never change content based on app state.
+  - Tab labels must be **single words**: "Home", "Search", "Profile" — not "My Profile" or "Search Results"
+  - Use SF Symbols: filled variant for selected tab, outline for unselected
 - **Navigation Bar**: For depth hierarchy. Back button must always be present when a parent level exists.
+  - **Back button text = the previous screen's title**, not "Back". If the title is too long, truncate or use just "<".
 - **Modals**: Use ONLY for tasks requiring an explicit user decision. Never use for primary navigation.
 - **Swipe-to-back**: Never block the left-edge swipe gesture (UINavigationController default). Blocking this is a frequent rejection cause.
+- **NavigationStack**: Use `NavigationStack` (SwiftUI) — `NavigationView` is deprecated since iOS 16 and causes layout bugs.
 
 ### Anti-patterns → Rejection Risk
 - Custom navigation bar that removes the Back button without a substitute
@@ -35,6 +50,7 @@
 - Modal with no clear dismiss action (no X or Cancel button)
 - App with gesture-only navigation and no button fallbacks
 - Multiple stacked modals
+- Hamburger/drawer menus — iOS users expect tab bars; drawers hide navigation and reduce discoverability
 
 ---
 
@@ -78,6 +94,21 @@ Caption 1     12pt  Regular
 Caption 2     11pt  Regular
 ```
 
+### Additional Typography Rules
+- **Line height**: minimum 1.3× font size for body text
+- **Line length**: 35–50 characters per line on mobile. Longer lines reduce readability.
+- **Alignment**: always left-aligned (LTR). Never justify text on mobile.
+- **Secondary text**: `Color(.secondaryLabel)` renders at ~60% opacity automatically.
+- **Custom spacing that scales with Dynamic Type**: use `@ScaledMetric`:
+  ```swift
+  @ScaledMetric(relativeTo: .body) var rowPadding: CGFloat = 16
+  ```
+- **Detect Dynamic Type size** to switch layouts at accessibility sizes:
+  ```swift
+  @Environment(\.dynamicTypeSize) var typeSize
+  if typeSize.isAccessibilitySize { VStack { ... } } else { HStack { ... } }
+  ```
+
 ### Contrast
 - WCAG AA minimum: 4.5:1 for normal text, 3:1 for large text (>18pt or >14pt bold)
 - Use semantic colors (`UIColor.label`, `UIColor.secondaryLabel`) instead of hardcoded RGB values to automatically support Dark Mode
@@ -106,10 +137,50 @@ Apple favors apps using standard UIKit/SwiftUI components. Custom components inc
 - SF Symbols automatically adapt to Dynamic Type and support multicolor rendering
 - Custom icons must be visually consistent in weight with SF Symbols if mixed
 
-### Buttons
-- Destructive actions (delete, irreversible cancel) must be **red** and require confirmation
-- Primary button must have sufficient contrast against the background
-- Avoid text-only buttons without clear visual hierarchy
+### Three-Level Background Hierarchy
+Use layered backgrounds to create depth — never hardcode white/black:
+```
+systemBackground           → primary surface (top-level views)
+secondarySystemBackground  → cards, grouped content within primary
+tertiarySystemBackground   → elements nested inside grouped content
+```
+
+### Skeleton / Loading States
+Use skeleton views that match the final layout — never block the entire screen with a spinner:
+```swift
+// Correct: skeleton matching content layout
+ForEach(0..<5) { _ in
+    ItemRow()
+        .redacted(reason: .placeholder)
+}
+
+// Wrong: full-screen spinner
+ProgressView("Loading...")  // Blocks entire view, feels frozen
+```
+
+### Handling System Interruptions (scenePhase)
+Save state and pause on interruptions (calls, Siri, app switcher):
+```swift
+@Environment(\.scenePhase) var scenePhase
+.onChange(of: scenePhase) { _, newPhase in
+    switch newPhase {
+    case .active:     resumeActivity()
+    case .inactive:   pauseActivity()
+    case .background: saveState()
+    @unknown default: break
+    }
+}
+```
+
+### Animations
+- Keep transition animations **under 300ms**. Longer animations trigger motion sickness in vestibular-sensitive users.
+- **Always respect Reduce Motion**: check `@Environment(\.accessibilityReduceMotion)` before playing decorative animations.
+- Haptics: **call `.prepare()` before triggering** to minimize latency. Reserve haptics for confirmations and errors — not every interaction. Overuse is annoying and drains battery.
+  ```swift
+  let generator = UIImpactFeedbackGenerator(style: .medium)
+  generator.prepare()
+  generator.impactOccurred()
+  ```
 
 ---
 
@@ -151,16 +222,50 @@ App must work correctly on:
 
 Apple actively reviews accessibility. Apps with serious failures may be rejected.
 
+### WCAG Compliance Levels
+- **Level A**: minimum — basic accessibility (covered by iOS defaults + basic labels)
+- **Level AA**: required — contrast 4.5:1, Dynamic Type, no keyboard traps ← **App Store baseline**
+- **Level AAA**: ideal for GovTech / public service apps
+
 ### VoiceOver
 - Every interactive element must have a descriptive `accessibilityLabel`
-- Informational images need an `accessibilityLabel`; decorative images must be marked `isAccessibilityElement = false`
+- Informational images need an `accessibilityLabel`; decorative images must be marked `isAccessibilityElement = false` (or `.accessibilityHidden(true)` in SwiftUI)
 - Reading order must follow logical sequence
+
+**Writing style for labels and hints:**
+- **Labels**: write as **nouns** describing the element — "Favorite", "Close", "Share button"
+- **Hints**: write as **actions** describing what happens — "Adds to your favorites", "Closes this screen"
+- **Values**: use `.accessibilityValue` for current state — "On", "3 of 5", "75%"
+- **Grouping**: use `.accessibilityElement(children: .combine)` to merge related elements (avatar + name) into a single VoiceOver item
+
+```swift
+// Label + hint + value example
+Slider(value: $volume)
+    .accessibilityLabel("Volume")
+    .accessibilityValue("\(Int(volume * 100))%")
+    .accessibilityHint("Adjusts playback volume")
+```
+
+### Assistive Access (iOS 17+ — Often Missed)
+Assistive Access is a cognitive accessibility mode for users with intellectual disabilities. If your app may be used by this audience:
+- Test the app in Assistive Access mode (Settings > Accessibility > Assistive Access)
+- Simplify options visible in Assistive Access — complex UIs need a simplified variant
+- App Store may factor Assistive Access support into review for relevant categories (education, health, GovTech)
 
 ### Minimum Requirements
 - **Color contrast**: 4.5:1 minimum (WCAG AA)
-- **Dynamic Type**: Support all sizes including Accessibility sizes
+- **Dynamic Type**: Support all sizes including Accessibility sizes — test at the maximum setting
 - **Reduce Motion**: Respect `UIAccessibility.isReduceMotionEnabled` — do not force animations when this setting is enabled
 - **Touch targets**: 44×44pt minimum
+- **Increase Contrast**: provide higher-contrast color variants — detect with `@Environment(\.colorSchemeContrast)`
+
+### Anti-Rationalization
+| Thought | Reality |
+|---|---|
+| "I'll add VoiceOver labels after the feature is done" | Accessibility is foundational, not polish. Retrofitting is 3× harder. |
+| "My users don't need accessibility" | 1 in 7 people worldwide has a disability. Plus: VoiceOver while driving, large text in sunlight. |
+| "Dynamic Type just needs `.scaledFont`" | Dynamic Type has 7 common layout violations — test at largest accessibility size. |
+| "Color contrast looks fine to me" | Visual assessment is unreliable. Use Xcode's Accessibility Inspector to measure ratios. |
 
 ---
 
@@ -220,6 +325,16 @@ Apple actively reviews accessibility. Apps with serious failures may be rejected
 ---
 
 ## 10. Technical Quality {#technical}
+
+### App Icon — 2026
+- Export as 1024×1024px square — iOS applies the squircle mask automatically
+- **iOS 18+**: Provide 3 icon variants in Asset Catalog:
+  - `Any Appearance` (original)
+  - `Dark` — lower brightness, higher saturation
+  - `Tinted` — monochrome version (iOS applies system tint)
+- Corner radius formula (for design mockups): `side × 0.222` with 61% corner smoothing
+- Avoid text in the icon — it doesn't scale
+- Never imitate icons of other apps or well-known brands (Guideline 4.1c)
 
 ### SDK Requirements (2026)
 - **After April 28, 2026**: Must be built with **iOS 26 & iPadOS 26 SDK** or later
